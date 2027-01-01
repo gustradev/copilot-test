@@ -1,0 +1,23 @@
+name: Notify Grok Bot (deploy staging)
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send event to Grok Bot
+        env:
+          GROKBOT_SECRET: ${{ secrets.GROKBOT_WEBHOOK_SECRET }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          jq -c --arg ev "$EVENT_NAME" '{event: $ev, repository: {full_name: .repository.full_name}, ref: .ref, after: .after, head_commit: (.head_commit | if . then {id, message} else null end), pull_request: (.pull_request | if . then {number, merged, head: {ref: .head.ref, sha: .head.sha}} else null end), action: .action}' "$GITHUB_EVENT_PATH" > payload.json
+          curl -sS -f -X POST "https://api2.cursor.sh/automations/webhook/116909e8-7909-5621-917d-d91fd108e37b" \
+            -H "Authorization: Bearer $GROKBOT_SECRET" \
+            -H "Content-Type: application/json" \
+            -H "X-GitHub-Event: $EVENT_NAME" \
+            --data @payload.json
